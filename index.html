@@ -100,7 +100,8 @@ label.g{cursor:pointer}
 
 .sendbar{position:sticky;bottom:0;background:linear-gradient(rgba(243,241,236,0),var(--paper) 35%);padding:26px 0 14px;margin-top:4px}
 .btn{width:100%;background:var(--ink);color:#fff;font:700 19px 'Barlow Condensed';letter-spacing:.8px;text-transform:uppercase;padding:15px;border-radius:12px;transition:.15s}
-.btn:disabled{background:#c5c7cc}
+.btn:disabled,.btn.off{background:#c5c7cc}
+.inErr{border-color:var(--bad)!important;box-shadow:0 0 0 3px var(--badb)}
 .sendinfo{text-align:center;font-size:12.5px;color:var(--mute);margin-top:7px}
 
 /* calendario */
@@ -391,7 +392,7 @@ function renderCargar(){
 
   $('#btnParte').onclick = () => { const v = vendedorActual(); if(!v) return toast('Escribí quién contó para armar el parte', true); abrirParte(t, v, [], 'Parte del turno', 'Lo que se hizo hoy y lo que queda pendiente'); };
   $('#chgT').onclick = () => { editT = true; render(); };
-  $('#inQuien').oninput = e => { quien = e.target.value; validar(); };
+  $('#inQuien').oninput = e => { quien = e.target.value; e.target.classList.remove('inErr'); validar(); };
   const setSel = (k,t) => { if(SEL[k]===t) delete SEL[k]; else SEL[k]=t; const y=window.scrollY; renderCargar(); window.scrollTo(0,y); };
   document.querySelectorAll('.op').forEach(b => b.onclick = () => setSel(b.dataset.k, b.dataset.t));
   document.querySelectorAll('.sbox').forEach(b => b.onclick = () => setSel(b.dataset.k, SEL[b.dataset.k] || 'Contado'));
@@ -408,7 +409,7 @@ function validar(){
   const pideFoto = false; // foto opcional
   const v = vendedorActual();
   const falta = !v ? 'Escribí quién contó' : !n ? 'Marcá los grupos que contaste' : (pideFoto && !fotos.length) ? 'Falta la foto de la planilla' : '';
-  b.disabled = !!falta;
+  b.disabled = false; b.classList.toggle('off', !!falta);
   b.textContent = n ? `Enviar conteo (${n})` : 'Enviar conteo';
   $('#sendInfo').textContent = falta || 'Listo para enviar';
   $('#reqF').style.display = (fotos.length || !pideFoto) ? 'none' : 'block';
@@ -443,7 +444,12 @@ async function enviar(){
   const t = tiendaSel(), v = vendedorActual();
   const items = Object.entries(SEL).map(([k,tipo])=>{ const i=k.indexOf('|'); return {fecha:k.slice(0,i), grupo:k.slice(i+1), tipo}; });
   const pideFoto = false; // foto opcional
-  if(!v || !items.length || (pideFoto && !fotos.length)) return validar();
+  if(!v || !items.length || (pideFoto && !fotos.length)){
+    validar();
+    if(!v){ const q=$('#inQuien'); q.classList.add('inErr'); q.scrollIntoView({behavior:'smooth',block:'center'}); setTimeout(()=>q.focus(),300); toast('Antes de enviar, escribí quién contó (arriba de todo)', true); }
+    else if(!items.length) toast('Marcá al menos un grupo', true);
+    return;
+  }
   showLoad(true,'Enviando conteo…');
   try{
     if(DEMO){
