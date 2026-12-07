@@ -203,6 +203,7 @@ label.g{cursor:pointer}
   <nav class="tabs">
     <button class="tab on" data-v="cargar">Cargar conteo</button>
     <button class="tab" data-v="cal">Calendario</button>
+    <a class="tab" href="cronograma.html" style="text-decoration:none">Cronograma</a>
   </nav>
 </header>
 
@@ -612,7 +613,8 @@ function render(){
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.dataset.v===view));
   view==='cargar' ? renderCargar() : renderCal();
 }
-document.querySelectorAll('.tab').forEach(t => t.onclick = () => { view=t.dataset.v; render(); });
+document.querySelectorAll('.tab[data-v]').forEach(t => t.onclick = () => { view=t.dataset.v; render(); });
+if(location.hash==='#cal') view='cal';
 function toast(m, err){ const t=$('#toast'); t.textContent=m; t.className='toast on'+(err?' err':''); clearTimeout(t._h); t._h=setTimeout(()=>t.className='toast'+(err?' err':''),3200); }
 function showLoad(on, txt){ $('#load').classList.toggle('on',on); if(txt) $('#loadt').textContent=txt; }
 
