@@ -35,6 +35,7 @@ main,.rep{max-width:1300px;margin:0 auto;padding:18px}
 .btn.red{background:var(--red);border-color:var(--red);color:#fff}
 .btn.green{background:var(--ok);border-color:var(--ok);color:#fff}
 .btn:disabled{opacity:.45;cursor:default}
+.upd{color:var(--mute);font-size:13px}
 .badge{font-size:12px;font-weight:700;background:var(--red);color:#fff;border-radius:6px;padding:1px 8px;white-space:nowrap}
 .week{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:10px}
 .day{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:10px}
@@ -199,24 +200,39 @@ function desdeHoja(rows){
   days.forEach(d=>d.blocks.sort((a,b)=>ord(a.f)-ord(b.f)));
   return days;
 }
+function armar(j){
+  TIENDAS=j.tiendas.map(t=>t.tienda);
+  const usa=new Set(j.crono.map(c=>norm(c.dia)));
+  D=DALL.filter((d,i)=>i<5||usa.has(norm(d)));
+  META={};st={};
+  TIENDAS.forEach(t=>{
+    const rows=j.crono.filter(c=>norm(c.tienda)===norm(t));
+    const resp=moda(rows.map(r=>r.responsable))||'Vendedor de turno', met=moda(rows.map(r=>r.metodo))||'Papel';
+    META[t]={n:t,resp,met,base:desdeHoja(rows)};
+    st[t]=clone(META[t].base);
+  });
+  let pref=null;try{pref=localStorage.getItem('cf_tienda')}catch(e){}
+  if(!cur||!META[cur]) cur=META[pref]?pref:TIENDAS[0];
+  render();
+}
 async function cargar(){
-  showLoad(true,'Cargando cronograma…');
+  // 1) muestra al instante lo último que vio este equipo
+  let cache=null;try{cache=JSON.parse(localStorage.getItem('crono_cache')||'null')}catch(e){}
+  if(cache&&cache.crono){ armar(cache); $('sd').insertAdjacentHTML('beforeend',' <span class="upd" id="upd">· actualizando…</span>'); }
+  else showLoad(true,'Cargando cronograma…');
+  // 2) trae el vigente de la planilla
   try{
     const r=await fetch(SCRIPT_URL+'?desde='+new Date().toISOString().slice(0,10)); const j=await r.json(); if(!j.ok) throw new Error(j.error);
-    TIENDAS=j.tiendas.map(t=>t.tienda);
-    const usa=new Set(j.crono.map(c=>norm(c.dia)));
-    D=DALL.filter((d,i)=>i<5||usa.has(norm(d)));
-    META={};st={};
-    TIENDAS.forEach(t=>{
-      const rows=j.crono.filter(c=>norm(c.tienda)===norm(t));
-      const resp=moda(rows.map(r=>r.responsable))||'Vendedor de turno', met=moda(rows.map(r=>r.metodo))||'Papel';
-      META[t]={n:t,resp,met,base:desdeHoja(rows)};
-      st[t]=clone(META[t].base);
-    });
-    let pref=null;try{pref=localStorage.getItem('cf_tienda')}catch(e){}
-    if(!cur||!META[cur]) cur=META[pref]?pref:TIENDAS[0];
-    render();
-  }catch(e){ $('week').innerHTML=`<div class="empty">No se pudo cargar el cronograma: ${esc(e.message)}</div>`; }
+    const nuevo={tiendas:j.tiendas.map(t=>({tienda:t.tienda})),crono:j.crono};
+    try{localStorage.setItem('crono_cache',JSON.stringify(nuevo))}catch(e){}
+    const cambiado=!cache||JSON.stringify(cache)!==JSON.stringify(nuevo);
+    const sinGuardar=META[cur]&&diff().length;
+    if(cambiado&&!sinGuardar) armar(nuevo); else if(cambiado) toast('El cronograma cambió en la planilla. Guardá o descartá y recargá la página.',true);
+    const u=$('upd'); if(u) u.remove();
+  }catch(e){
+    if(!cache) $('week').innerHTML=`<div class="empty">No se pudo cargar el cronograma: ${esc(e.message)}</div>`;
+    else { const u=$('upd'); if(u) u.textContent='· sin conexión, mostrando lo último guardado'; }
+  }
   showLoad(false);
 }
 const moda=a=>{const c={};a.filter(Boolean).forEach(x=>c[x]=(c[x]||0)+1);return Object.keys(c).sort((x,y)=>c[y]-c[x])[0]};
