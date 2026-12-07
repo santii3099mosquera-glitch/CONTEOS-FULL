@@ -540,7 +540,14 @@ $('#dSend').onclick = async () => {
   try{
     if(DEMO){ await new Promise(r=>setTimeout(r,500)); S.dregs=(S.dregs||[]); S.dregs.push({tienda:t,fecha:S.hoy,items,quien:q,fotos:'#',obs:''}); }
     else{
-      const r = await fetch(SCRIPT_URL,{method:'POST',body:JSON.stringify({action:'diario',tienda:t,items,quien:q,obs:$('#dObs').value.trim(),fotos:fotosD.map(d=>({mime:'image/jpeg',data:d.split(',')[1]}))})});
+      const links = [];
+      for(let n=0;n<fotosD.length;n++){
+        $('#loadt').textContent = `Subiendo foto ${n+1} de ${fotosD.length}…`;
+        const rf = await fetch(SCRIPT_URL,{method:'POST',body:JSON.stringify({action:'subirFoto',tienda:t,quien:q,n,foto:{mime:'image/jpeg',data:fotosD[n].split(',')[1]}})});
+        const jf = await rf.json(); if(!jf.ok) throw new Error(jf.error); links.push(jf.url);
+      }
+      $('#loadt').textContent = 'Guardando conteo…';
+      const r = await fetch(SCRIPT_URL,{method:'POST',body:JSON.stringify({action:'diario',tienda:t,items,quien:q,obs:$('#dObs').value.trim(),links})});
       const j = await r.json(); if(!j.ok) throw new Error(j.error);
       await cargar();
     }
