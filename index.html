@@ -375,7 +375,7 @@ function renderCargar(){
       h += `</div>`;
     });
 
-    h += `<div class="sec">Foto de la planilla <span style="text-transform:none;letter-spacing:0;font-weight:500">(o de la góndola vacía si no hay mercadería)</span></div>
+    h += `<div class="sec">Foto de la planilla (opcional) <span style="text-transform:none;letter-spacing:0;font-weight:500">(o de la góndola vacía si no hay mercadería)</span></div>
       <div class="photos" id="photos"></div>
       <div class="sendbar"><button class="btn" id="btnSend" disabled>Enviar conteo</button><div class="sendinfo" id="sendInfo">Marcá los grupos que contaste</div><div class="req" id="reqF" style="text-align:center">La foto de la planilla es obligatoria para confirmar el conteo.</div></div>`;
   }
@@ -396,7 +396,7 @@ function vendedorActual(){
 function validar(){
   const b = $('#btnSend'); if(!b) return;
   const n = Object.keys(SEL).length;
-  const pideFoto = Object.values(SEL).some(t => t!=='No corresponde');
+  const pideFoto = false; // foto opcional
   const v = vendedorActual();
   const falta = !v ? 'Escribí quién contó' : !n ? 'Marcá los grupos que contaste' : (pideFoto && !fotos.length) ? 'Falta la foto de la planilla' : '';
   b.disabled = !!falta;
@@ -433,7 +433,7 @@ function comprimir(file){
 async function enviar(){
   const t = tiendaSel(), v = vendedorActual();
   const items = Object.entries(SEL).map(([k,tipo])=>{ const i=k.indexOf('|'); return {fecha:k.slice(0,i), grupo:k.slice(i+1), tipo}; });
-  const pideFoto = items.some(i => i.tipo!=='No corresponde');
+  const pideFoto = false; // foto opcional
   if(!v || !items.length || (pideFoto && !fotos.length)) return validar();
   showLoad(true,'Enviando conteo…');
   try{
