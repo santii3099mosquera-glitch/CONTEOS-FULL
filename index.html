@@ -228,7 +228,7 @@ const PIN_TIENDA = '0000';       // PIN para cambiar la tienda de este equipo
 /* ============ ESTADO ============ */
 let S = { hoy:'', inicio:'', tiendas:[], crono:[], regs:[] };
 let editT = false, quien = '';
-let view = 'cargar', mes = null, calT = '__all', fotos = [], SEL = {};
+let view = 'cargar', mes = null, calT = '__all', fotos = [], SEL = {}, verAdel = false;
 const TIPOS = [['Contado','✓ Contado','c'],['Sin stock','Sin mercadería','s'],['No corresponde','No corresponde','n']];
 const tcls = t => (TIPOS.find(x=>x[0]===t)||[])[2]||'';
 function regTxt(r){ return r.tipo==='Sin stock' ? '<span class="tipo" style="color:var(--warn)">Sin mercadería</span> · ' : r.tipo==='No corresponde' ? '<span class="tipo" style="color:var(--pend)">No corresponde</span> · ' : ''; }
@@ -270,7 +270,8 @@ function tarea(tienda, fecha){
   else if(hechos>0) estado = 'parcial';
   else estado = dias<0 ? 'programado' : dias===0 ? 'pendiente' : dias===1 ? 'amarillo' : 'rojo';
   const tarde = grupos.some(g => g.reg && (g.reg.registrado||'').slice(0,10) > fecha);
-  return { tienda, fecha, grupos, hechos, total:grupos.length, estado, dias, tarde };
+  const adel = grupos.some(g => g.reg && (g.reg.registrado||'').slice(0,10) < fecha);
+  return { tienda, fecha, grupos, hechos, total:grupos.length, estado, dias, tarde, adel };
 }
 function etiquetaDia(f){
   const d = diff(S.hoy, f);
@@ -339,6 +340,9 @@ function renderCargar(){
     const k = tarea(t,f);
     if(k && k.estado!=='completo' && k.estado!=='fuera' && k.estado!=='feriado') lista.push(k);
   }
+  const adel = [];
+  for(let i=1;i<=2;i++){ const k = tarea(t, add(S.hoy,i)); if(k && k.estado!=='completo' && k.estado!=='fuera' && k.estado!=='feriado') adel.push(k); }
+  const mostrar = lista.concat(verAdel ? adel : []);
   const opts = info.vendedores.map(v=>`<option ${v===vend?'selected':''}>${esc(v)}</option>`).join('');
   const otro = vend && !info.vendedores.includes(vend);
 
@@ -348,7 +352,7 @@ function renderCargar(){
   </div>`;
 
   h += `<div class="sec">Conteos para marcar <span class="n">${lista.length}</span><button class="secbtn" id="btnParte">📲 Parte del turno</button></div>`;
-  if(!lista.length){
+  if(!lista.length && !(verAdel && adel.length)){
     const nT = S.crono.filter(c=>norm(c.tienda)===norm(t)).length;
     const tiendasCrono = [...new Set(S.crono.map(c=>c.tienda))].join(', ') || 'ninguna';
     h += `<div class="empty"><b>¡Todo al día!</b>No hay conteos pendientes para ${esc(t)}.
@@ -358,13 +362,16 @@ function renderCargar(){
       Filas del Cronograma en total: <b style="display:inline;font:600 13.5px Barlow;color:var(--ink)">${S.crono.length}</b> · de ${esc(t)}: <b style="display:inline;font:600 13.5px Barlow;color:var(--ink)">${nT}</b><br>
       Tiendas en el Cronograma: ${esc(tiendasCrono)}<br>
       Registros cargados: ${S.regs.length}</div></div>`;
-  }else{
-    lista.forEach(k=>{
-      h += `<div class="card ${k.estado}"><div class="ch"><div><div class="d">${etiquetaDia(k.fecha)}</div><div class="dd">${DCORTO[parse(k.fecha).getDay()]} ${ddmm(k.fecha)}</div></div><span class="badge b-${k.estado}">${badgeTxt(k)}</span></div>`;
+  }
+  if(adel.length) h += `<button class="btn2" id="btnAdel" style="border:1.5px dashed var(--line);border-radius:12px;margin:0 0 12px;background:#fff">${verAdel?'Ocultar los días próximos':'⏩ Adelantar un conteo (hasta 2 días)'}</button>`;
+  if(mostrar.length){
+    mostrar.forEach(k=>{
+      if(k.fecha > S.hoy && !h.includes('id="secAdel"')) h += `<div class="sec" id="secAdel">Para adelantar <span style="text-transform:none;letter-spacing:0;font-weight:500">· queda marcado como adelantado</span></div>`;
+      h += `<div class="card ${k.estado}"><div class="ch"><div><div class="d">${k.fecha > S.hoy ? (diff(k.fecha,S.hoy)===1?'Mañana':'Pasado mañana') : etiquetaDia(k.fecha)}</div><div class="dd">${DCORTO[parse(k.fecha).getDay()]} ${ddmm(k.fecha)}</div></div><span class="badge b-${k.estado}">${k.fecha > S.hoy ? (k.hechos ? 'Adelantado '+k.hechos+'/'+k.total : 'Se puede adelantar') : badgeTxt(k)}</span></div>`;
       k.grupos.forEach(g=>{
         const app = norm(g.metodo)==='app';
         if(g.reg){
-          h += `<div class="g done"><span class="box"></span><div><div class="gn">${esc(g.grupo)}</div><div class="gm">${regTxt(g.reg)}${g.reg.tipo==='No corresponde'?'Marcó':'Contó'} ${esc(g.reg.vendedor)} · ${esc((g.reg.registrado||'').slice(11,16))} ${g.reg.origen==='App'?'· desde la app':''}</div></div></div>`;
+          h += `<div class="g done"><span class="box"></span><div><div class="gn">${esc(g.grupo)}</div><div class="gm">${regTxt(g.reg)}${g.reg.tipo==='No corresponde'?'Marcó':'Contó'} ${esc(g.reg.vendedor)} · ${esc((g.reg.registrado||'').slice(11,16))} ${g.reg.origen==='App'?'· desde la app':''}${(g.reg.registrado||'').slice(0,10) < k.fecha ? ' · ⏩ adelantado' : ''}</div></div></div>`;
         }else if(app){
           h += `<div class="g" style="opacity:.75"><span class="box" style="border-style:dashed"></span><div><div class="gn">${esc(g.grupo)}</div><div class="gm">${esc(g.responsable||'')} · se marca solo al enviar desde la app</div></div><span class="tag app">App</span></div>`;
         }else{
@@ -387,7 +394,8 @@ function renderCargar(){
   const setSel = (k,t) => { if(SEL[k]===t) delete SEL[k]; else SEL[k]=t; const y=window.scrollY; renderCargar(); window.scrollTo(0,y); };
   document.querySelectorAll('.op').forEach(b => b.onclick = () => setSel(b.dataset.k, b.dataset.t));
   document.querySelectorAll('.sbox').forEach(b => b.onclick = () => setSel(b.dataset.k, SEL[b.dataset.k] || 'Contado'));
-  if(lista.length){ pintarFotos(); $('#btnSend').onclick = enviar; }
+  const ba = $('#btnAdel'); if(ba) ba.onclick = () => { verAdel = !verAdel; render(); };
+  if(mostrar.length){ pintarFotos(); $('#btnSend').onclick = enviar; }
   validar();
 }
 function vendedorActual(){
@@ -560,13 +568,14 @@ function renderCal(){
         if(k && k.estado!=='fuera'){
           inner += k.estado==='feriado' ? `<div class="fill s-feriado"><b>—</b>${esc(k.motivo)}</div>` : `<div class="fill s-${k.estado}"><b>${k.hechos}/${k.total}</b>${EST[k.estado].l}</div>`;
           if(k.tarde) inner += `<span class="tarde" title="Marcado fuera de término">⏱</span>`;
+          else if(k.adel) inner += `<span class="tarde" style="color:#2556c4" title="Contado por adelantado">⏩</span>`;
         }
       }
     }
     h += `<div class="${cls}" ${out?'':`data-f="${f}"`}>${inner}</div>`;
   });
   h += `</div></div>`;
-  h += `<div class="legend">${['completo','parcial','pendiente','amarillo','rojo','programado'].map(e=>`<span><i class="s-${e}"></i>${e==='pendiente'?'Del día':e==='amarillo'?'Atrasado (2º día)':e==='rojo'?'No realizado (3º día+)':EST[e].l}</span>`).join('')}<span>⏱ Marcado fuera de término</span></div>`;
+  h += `<div class="legend">${['completo','parcial','pendiente','amarillo','rojo','programado'].map(e=>`<span><i class="s-${e}"></i>${e==='pendiente'?'Del día':e==='amarillo'?'Atrasado (2º día)':e==='rojo'?'No realizado (3º día+)':EST[e].l}</span>`).join('')}<span>⏱ Marcado fuera de término</span><span>⏩ Adelantado</span></div>`;
   $('#app').innerHTML = h;
 
   $('#mPrev').onclick = () => { const d=parse(mes+'-01'); d.setMonth(d.getMonth()-1); mes=ymd(d).slice(0,7); render(); };
