@@ -192,6 +192,18 @@ label.g{cursor:pointer}
   .mname{font-size:22px;min-width:150px}
   .chips{margin-left:0}
 }
+.dbox{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:14px 0 4px}
+.dbox .dt{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.dbox .dt b{font:700 15px 'Barlow Condensed';letter-spacing:.5px;text-transform:uppercase}
+.dbox .dt span{font-size:12.5px;color:var(--mute)}
+.dbox .dt button{margin-left:auto;font:700 13px 'Barlow Condensed';letter-spacing:.5px;text-transform:uppercase;background:var(--ink);color:#fff;padding:7px 12px;border-radius:20px}
+.dchips{display:flex;gap:6px;flex-wrap:wrap}
+.dchip{font-size:13px;font-weight:600;padding:5px 10px;border-radius:20px;background:#f3f1ec;color:var(--ink2);border:1.5px solid transparent}
+.dchip.ok{background:#e2f4e9;color:#1f9d55}
+button.dchip{cursor:pointer;background:#fff;border-color:var(--line)}
+button.dchip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.mdc textarea,.mdc input[type=text]{width:100%}
+.dlbl{font:600 12px 'Barlow Condensed';letter-spacing:.6px;text-transform:uppercase;color:var(--ink2);margin:12px 0 6px}
 </style>
 </head>
 <body>
@@ -218,6 +230,14 @@ label.g{cursor:pointer}
 <div class="toast" id="toast"></div>
 <div class="load" id="load"><div class="spin"></div><span id="loadt">Cargando…</span></div>
 <input type="file" id="fileIn" accept="image/*" capture="environment" hidden>
+<div class="md" id="mdD"><div class="mdc"><div class="mdh">Sumar conteo diario</div><div class="mds" id="mdDs"></div>
+<div class="dlbl">¿Qué contaste?</div><div class="dchips" id="dSel"></div>
+<div class="dlbl">¿Quién contó?</div><input type="text" id="dQuien" placeholder="Nombre y apellido" autocomplete="off">
+<div class="dlbl">Fotos del conteo</div><div class="photos" id="dPhotos"></div>
+<div class="dlbl">Observación (opcional)</div><textarea id="dObs" rows="2" placeholder="Ej.: faltan 2 de 125 gr"></textarea>
+<button class="btn" id="dSend" style="margin-top:14px">Enviar conteo diario</button><button class="btn2" id="dX">Cancelar</button></div></div>
+<input type="file" id="fileD" accept="image/*" capture="environment" hidden>
+
 
 <script>
 /* ============ CONFIG ============ */
@@ -353,6 +373,7 @@ function renderCargar(){
     <div class="fld" style="flex:2"><label>¿Quién contó?</label><input type="text" id="inQuien" list="dlVend" value="${esc(quien)}" placeholder="Nombre y apellido · si fueron varios, separalos con coma" autocomplete="off"><datalist id="dlVend">${info.vendedores.map(v=>`<option value="${esc(v)}">`).join('')}</datalist></div>
   </div>`;
 
+  h += htmlDiarios(t);
   h += `<div class="sec">Conteos para marcar <span class="n">${lista.length}</span><button class="secbtn" id="btnParte">📲 Parte del turno</button></div>`;
   if(!lista.length && !(verAdel && adel.length)){
     const nT = S.crono.filter(c=>norm(c.tienda)===norm(t)).length;
@@ -392,6 +413,7 @@ function renderCargar(){
 
   $('#btnParte').onclick = () => { const v = vendedorActual(); if(!v) return toast('Escribí quién contó para armar el parte', true); abrirParte(t, v, [], 'Parte del turno', 'Lo que se hizo hoy y lo que queda pendiente'); };
   $('#chgT').onclick = () => { editT = true; render(); };
+  const bd = $('#btnDiario'); if(bd) bd.onclick = abrirDiario;
   $('#inQuien').oninput = e => { quien = e.target.value; e.target.classList.remove('inErr'); validar(); };
   const setSel = (k,t) => { if(SEL[k]===t) delete SEL[k]; else SEL[k]=t; const y=window.scrollY; renderCargar(); window.scrollTo(0,y); };
   document.querySelectorAll('.op').forEach(b => b.onclick = () => setSel(b.dataset.k, b.dataset.t));
@@ -470,6 +492,62 @@ async function enviar(){
   }catch(e){ toast(e.message, true); }
   showLoad(false);
 }
+
+/* ============ CONTEOS DIARIOS CON FOTO ============ */
+let fotosD = [], selD = new Set();
+const diariosDe = t => ((S.diarios||{})[t] || []);
+const diariosHechos = (t, f) => { const s = new Set(); (S.dregs||[]).filter(x=>norm(x.tienda)===norm(t) && x.fecha===f).forEach(x=>x.items.forEach(i=>s.add(norm(i)))); return s; };
+function htmlDiarios(t){
+  const lista = diariosDe(t); if(!lista.length) return '';
+  const h = diariosHechos(t, S.hoy), n = lista.filter(i=>h.has(norm(i))).length;
+  return `<div class="dbox"><div class="dt"><b>📷 Conteos diarios de hoy</b><span>${n}/${lista.length}</span><button id="btnDiario">＋ Sumar conteo diario</button></div>
+    <div class="dchips">${lista.map(i=>`<span class="dchip ${h.has(norm(i))?'ok':''}">${h.has(norm(i))?'✓ ':''}${esc(i)}</span>`).join('')}</div></div>`;
+}
+function abrirDiario(){
+  const t = tiendaSel(), lista = diariosDe(t), h = diariosHechos(t, S.hoy);
+  selD = new Set(lista.filter(i=>!h.has(norm(i))));
+  fotosD = [];
+  $('#mdDs').textContent = t + ' · ' + ddmm(S.hoy) + ' · tocá lo que contaste y sacale foto';
+  $('#dQuien').value = vendedorActual() || '';
+  $('#dObs').value = '';
+  pintarSelD(); pintarFotosD();
+  $('#mdD').classList.add('on');
+}
+function pintarSelD(){
+  const lista = diariosDe(tiendaSel());
+  $('#dSel').innerHTML = lista.map(i=>`<button type="button" class="dchip ${selD.has(i)?'on':''}" data-i="${esc(i)}">${esc(i)}</button>`).join('');
+  $('#dSel').querySelectorAll('button').forEach(b=>b.onclick=()=>{ const i=b.dataset.i; selD.has(i)?selD.delete(i):selD.add(i); pintarSelD(); });
+}
+function pintarFotosD(){
+  const w = $('#dPhotos');
+  w.innerHTML = fotosD.map((f,i)=>`<div class="ph"><img src="${f}"><button data-i="${i}">×</button></div>`).join('') +
+    (fotosD.length<8 ? `<div class="addph" id="addphD"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 8h3l2-3h8l2 3h3v12H3z"/><circle cx="12" cy="13" r="4"/></svg>Sacar foto</div>` : '');
+  w.querySelectorAll('.ph button').forEach(b => b.onclick = () => { fotosD.splice(+b.dataset.i,1); pintarFotosD(); });
+  const a = $('#addphD'); if(a) a.onclick = () => $('#fileD').click();
+}
+$('#fileD').onchange = async e => {
+  const f = e.target.files[0]; e.target.value=''; if(!f) return;
+  try{ fotosD.push(await comprimir(f)); pintarFotosD(); }catch(_){ toast('No se pudo leer la foto', true); }
+};
+$('#dX').onclick = () => $('#mdD').classList.remove('on');
+$('#mdD').onclick = e => { if(e.target.id==='mdD') $('#mdD').classList.remove('on'); };
+$('#dSend').onclick = async () => {
+  const t = tiendaSel(), q = $('#dQuien').value.trim(), items = [...selD];
+  if(!items.length) return toast('Tocá qué contaste', true);
+  if(!q){ $('#dQuien').focus(); return toast('Escribí quién contó', true); }
+  if(!fotosD.length) return toast('Sacale foto al conteo', true);
+  showLoad(true,'Subiendo fotos…');
+  try{
+    if(DEMO){ await new Promise(r=>setTimeout(r,500)); S.dregs=(S.dregs||[]); S.dregs.push({tienda:t,fecha:S.hoy,items,quien:q,fotos:'#',obs:''}); }
+    else{
+      const r = await fetch(SCRIPT_URL,{method:'POST',body:JSON.stringify({action:'diario',tienda:t,items,quien:q,obs:$('#dObs').value.trim(),fotos:fotosD.map(d=>({mime:'image/jpeg',data:d.split(',')[1]}))})});
+      const j = await r.json(); if(!j.ok) throw new Error(j.error);
+      await cargar();
+    }
+    $('#mdD').classList.remove('on'); fotosD = []; render(); toast('✔ Conteo diario enviado: '+items.join(', '));
+  }catch(e){ toast(e.message, true); }
+  showLoad(false);
+};
 
 /* ============ PARTE POR WHATSAPP ============ */
 let parteFotos = [];
@@ -608,6 +686,12 @@ function detalle(f){
     if(links.length) h += `<div class="fotos">${links.map((l,i)=>`<a href="${esc(l)}" target="_blank" rel="noopener">📷 Foto ${i+1}</a>`).join('')}</div>`;
     h += `</div>`;
   });
+  ts.forEach(t=>{ const lista = diariosDe(t); if(!lista.length) return;
+    const regs = (S.dregs||[]).filter(x=>norm(x.tienda)===norm(t) && x.fecha===f), hh = diariosHechos(t,f);
+    h += `<div class="card"><div class="ch"><div class="d">📷 Conteos diarios · ${esc(t)}</div><span class="badge ${hh.size>=lista.length?'b-completo':'b-parcial'}">${lista.filter(i=>hh.has(norm(i))).length}/${lista.length}</span></div>`;
+    h += `<div style="padding:8px 14px 12px"><div class="dchips">${lista.map(i=>`<span class="dchip ${hh.has(norm(i))?'ok':''}">${hh.has(norm(i))?'✓ ':''}${esc(i)}</span>`).join('')}</div>`;
+    regs.forEach(x=>{ h += `<div class="gm" style="margin-top:8px">${esc(x.items.join(', '))} · ${esc(x.quien)} · ${esc((x.registrado||'').slice(11,16))}${x.obs?' · '+esc(x.obs):''} ${x.fotos.split(/\s+/).filter(l=>l&&l!=='#').map((l,i)=>`<a href="${esc(l)}" target="_blank" rel="noopener">📷 ${i+1}</a>`).join(' ')}</div>`; });
+    h += `</div></div>`; });
   $('#drb').innerHTML = h;
   $('#ov').classList.add('on'); $('#dr').classList.add('on');
 }
