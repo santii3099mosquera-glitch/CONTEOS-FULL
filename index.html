@@ -64,6 +64,9 @@ select:focus,input:focus{outline:none;border-color:var(--ink)}
 
 .g{display:flex;align-items:center;gap:12px;padding:12px 14px;border-bottom:1px solid #f0eee8}
 .g:last-child{border-bottom:0}
+.famh{display:flex;align-items:center;gap:8px;padding:8px 14px 4px;font:800 11.5px 'Barlow Condensed',Barlow,sans-serif;letter-spacing:.7px;text-transform:uppercase;color:var(--c);background:color-mix(in srgb,var(--c) 7%,#fff);border-left:5px solid var(--c);border-top:1px solid #f0eee8}
+.famh .fc{margin-left:auto;font-weight:600;letter-spacing:0;opacity:.8}
+.g.fz{border-left:5px solid var(--c);background:color-mix(in srgb,var(--c) 4%,#fff)}
 .g input{display:none}
 .box{width:26px;height:26px;border-radius:8px;border:2px solid var(--line);flex:none;display:grid;place-items:center;transition:.15s}
 .g input:checked+.box{background:var(--ink);border-color:var(--ink)}
@@ -267,6 +270,12 @@ const COL = {completo:'var(--ok)',parcial:'var(--parc)',pendiente:'var(--ink)',a
 
 const $ = s => document.querySelector(s);
 const norm = s => String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').trim().toLowerCase();
+
+/* familias y colores (mismos que el imprimible) */
+const FAMS=[['Bebidas sin Alcohol','#0a5cff',['aguas','aguas saborizadas','deportivas','energizantes','gaseosas','jugos','otras bebidas']],['Bebidas Calientes','#8b5e34',['cafe','recargas']],['Cervezas','#a16207',['sin alcohol']],['Golosinas','#e6261f',['alfajores','barras de cereal, semillas y otros','chicles','chocolates','chupetines y pastillas','galletitas','golosinas sueltas de bajo valor','paquetes de caramelos']],['Snacks Dulces','#db2777',['galletas dulces','postres']],['Snacks Salados','#ff8a00',['chizitos','galletas saladas','otros snacks salados','papas fritas']],['Comestibles','#65a30d',['yerba']],['Productos Regionales','#b45309',['productos regionales']],['Cigarrillos','#334155',['bajo costo','premium','regulares']],['Otros Tabacos','#64748b',['otros tabacos','papeles','tabaco para pipa/armar']],['Belleza y Salud','#c026d3',['higiene personal','otros belleza y salud','profilacticos']],['Mercadería General','#7a5af8',['accesorios para fumar','baterias','otra mercaderia general']],['No Comestibles','#0891b2',['cuidado de la ropa','cuidado del hogar','otros no comestibles','papel / plastico / papel de aluminio']],['Tienda','#475569',['mercado varios']],['Panes y Facturas','#ca8a04',['otros panaderia','panes y facturas','pasteleria','conteo panes y facturas']],['Lácteos','#1d4ed8',['leche saborizada']],['Otros Lácteos y productos refrigerados','#2563eb',['otros lacteos','yogurt']],['Helados','#06b6d4',['helados','helados premium']],['Comidas Envasadas','#00a05a',['descongelar, calentar y comer','ensaladas','sandwiches']],['Comida Elaborada','#c2410c',['hamburguesas','otras comidas','sandwiches y wraps']],['Insumos','#6b7280',['ingredientes','insumos','otros insumos']]];
+const FAM_G={}, FAM_I={}; FAMS.forEach((f,i)=>{ FAM_I[norm(f[0])]=i; f[2].forEach(g=>{ if(!(g in FAM_G)) FAM_G[g]=i; }); });
+function famDe(g){ const i = g.familia && FAM_I[norm(g.familia)]!=null ? FAM_I[norm(g.familia)] : FAM_G[norm(g.grupo)]; return i==null ? {n:g.familia||'Otros', c:'#475569', o:99} : {n:g.familia||FAMS[i][0], c:FAMS[i][1], o:i}; }
+function porFamilia(gs){ return gs.map((g,k)=>({g,k,f:famDe(g)})).sort((a,b)=>a.f.o-b.f.o||a.k-b.k); }
 const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ymd = d => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const parse = s => { const [y,m,d]=s.split('-').map(Number); return new Date(y,m-1,d,12); };
@@ -391,15 +400,19 @@ function renderCargar(){
     mostrar.forEach(k=>{
       if(k.fecha > S.hoy && !h.includes('id="secAdel"')) h += `<div class="sec" id="secAdel">Para adelantar <span style="text-transform:none;letter-spacing:0;font-weight:500">· queda marcado como adelantado</span></div>`;
       h += `<div class="card ${k.estado}"><div class="ch"><div><div class="d">${k.fecha > S.hoy ? (diff(k.fecha,S.hoy)===1?'Mañana':'Pasado mañana') : etiquetaDia(k.fecha)}</div><div class="dd">${DCORTO[parse(k.fecha).getDay()]} ${ddmm(k.fecha)}</div></div><span class="badge b-${k.estado}">${k.fecha > S.hoy ? (k.hechos ? 'Adelantado '+k.hechos+'/'+k.total : 'Se puede adelantar') : badgeTxt(k)}</span></div>`;
-      k.grupos.forEach(g=>{
+      let famAct = null;
+      const pf = porFamilia(k.grupos);
+      pf.forEach(({g,f})=>{
+        if(f.n!==famAct){ famAct=f.n; const enF=pf.filter(x=>x.f.n===f.n), okF=enF.filter(x=>x.g.reg).length; h += `<div class="famh" style="--c:${f.c}">${esc(f.n)}<span class="fc">${okF}/${enF.length}</span></div>`; }
+        const fz = ` fz" style="--c:${f.c}`;
         const app = norm(g.metodo)==='app';
         if(g.reg){
-          h += `<div class="g done"><span class="box"></span><div><div class="gn">${esc(g.grupo)}</div><div class="gm">${regTxt(g.reg)}${g.reg.tipo==='No corresponde'?'Marcó':'Contó'} ${esc(g.reg.vendedor)} · ${esc((g.reg.registrado||'').slice(11,16))} ${g.reg.origen==='App'?'· desde la app':''}${(g.reg.registrado||'').slice(0,10) < k.fecha ? ' · ⏩ adelantado' : ''}</div></div></div>`;
+          h += `<div class="g done${fz}"><span class="box"></span><div><div class="gn">${esc(g.grupo)}</div><div class="gm">${regTxt(g.reg)}${g.reg.tipo==='No corresponde'?'Marcó':'Contó'} ${esc(g.reg.vendedor)} · ${esc((g.reg.registrado||'').slice(11,16))} ${g.reg.origen==='App'?'· desde la app':''}${(g.reg.registrado||'').slice(0,10) < k.fecha ? ' · ⏩ adelantado' : ''}</div></div></div>`;
         }else if(app){
-          h += `<div class="g" style="opacity:.75"><span class="box" style="border-style:dashed"></span><div><div class="gn">${esc(g.grupo)}</div><div class="gm">${esc(g.responsable||'')} · se marca solo al enviar desde la app</div></div><span class="tag app">App</span></div>`;
+          h += `<div class="g fz" style="--c:${f.c};opacity:.75"><span class="box" style="border-style:dashed"></span><div><div class="gn">${esc(g.grupo)}</div><div class="gm">${esc(g.responsable||'')} · se marca solo al enviar desde la app</div></div><span class="tag app">App</span></div>`;
         }else{
           const key = k.fecha+'|'+g.grupo, t = SEL[key]||'';
-          h += `<div class="g"><span class="box sbox ${t?'t-'+tcls(t):''}" data-k="${esc(key)}"></span><div style="flex:1;min-width:0"><div class="gn">${esc(g.grupo)}</div><div class="gm">${esc(g.responsable||'')}</div><div class="opts">${TIPOS.map(o=>`<button class="op o-${o[2]} ${t===o[0]?'on':''}" data-k="${esc(key)}" data-t="${o[0]}">${o[1]}</button>`).join('')}</div></div>${g.metodo?`<span class="tag">${esc(g.metodo)}</span>`:''}</div>`;
+          h += `<div class="g${fz}"><span class="box sbox ${t?'t-'+tcls(t):''}" data-k="${esc(key)}"></span><div style="flex:1;min-width:0"><div class="gn">${esc(g.grupo)}</div><div class="gm">${esc(g.responsable||'')}</div><div class="opts">${TIPOS.map(o=>`<button class="op o-${o[2]} ${t===o[0]?'on':''}" data-k="${esc(key)}" data-t="${o[0]}">${o[1]}</button>`).join('')}</div></div>${g.metodo?`<span class="tag">${esc(g.metodo)}</span>`:''}</div>`;
         }
       });
       h += `</div>`;
