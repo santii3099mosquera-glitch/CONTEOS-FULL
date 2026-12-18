@@ -472,7 +472,7 @@ function pintarFotos(){
 $('#fileIn').onchange = async e => {
   const f = e.target.files[0]; e.target.value='';
   if(!f) return;
-  try{ fotos.push(await comprimir(f)); pintarFotos(); validar(); }catch(_){ toast('No se pudo leer la foto', true); }
+  try{ fotos.push(await comprimir(f)); pintarFotos(); validar(); }catch(_){ toast('No se pudo leer la foto. Probá sacarla de nuevo con la cámara (no desde la galería).', true); }
 };
 function comprimir(file){
   return new Promise((res,rej)=>{
@@ -485,7 +485,15 @@ function comprimir(file){
       URL.revokeObjectURL(url);
       res(c.toDataURL('image/jpeg',0.72));
     };
-    img.onerror = rej; img.src = url;
+    img.onerror = async () => {
+      URL.revokeObjectURL(url);
+      try{ // algunos celulares: probar con createImageBitmap
+        const bm = await createImageBitmap(file); const M=1400, k=Math.min(1,M/Math.max(bm.width,bm.height));
+        const c=document.createElement('canvas'); c.width=Math.round(bm.width*k); c.height=Math.round(bm.height*k);
+        c.getContext('2d').drawImage(bm,0,0,c.width,c.height); res(c.toDataURL('image/jpeg',0.72));
+      }catch(e){ rej(e); }
+    };
+    img.src = url;
   });
 }
 async function enviar(){
@@ -505,7 +513,14 @@ async function enviar(){
       const now = new Date(); const stamp = ymd(now)+' '+String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0');
       items.forEach(i => S.regs.push({tienda:t, fecha:i.fecha, grupo:i.grupo, vendedor:v, origen:'Papel', foto:'', registrado:stamp, tipo:i.tipo}));
     }else{
-      const body = {action:'marcar', tienda:t, vendedor:v, items, fotos: fotos.map(d=>({mime:'image/jpeg', data:d.split(',')[1]}))};
+      const links = [];
+      for(let n=0;n<fotos.length;n++){
+        $('#loadt').textContent = `Subiendo foto ${n+1} de ${fotos.length}…`;
+        const rf = await fetch(SCRIPT_URL,{method:'POST',body:JSON.stringify({action:'subirFoto',tipo:'conteo',tienda:t,quien:v,n,foto:{mime:'image/jpeg',data:fotos[n].split(',')[1]}})});
+        const jf = await rf.json(); if(!jf.ok) throw new Error('Foto '+(n+1)+': '+jf.error); links.push(jf.url);
+      }
+      $('#loadt').textContent = 'Enviando conteo…';
+      const body = {action:'marcar', tienda:t, vendedor:v, items, links};
       const r = await fetch(SCRIPT_URL, {method:'POST', body:JSON.stringify(body)});
       const j = await r.json();
       if(!j.ok) throw new Error(j.error);
@@ -554,7 +569,7 @@ function pintarFotosD(){
 }
 $('#fileD').onchange = async e => {
   const f = e.target.files[0]; e.target.value=''; if(!f) return;
-  try{ fotosD.push(await comprimir(f)); pintarFotosD(); }catch(_){ toast('No se pudo leer la foto', true); }
+  try{ fotosD.push(await comprimir(f)); pintarFotosD(); }catch(_){ toast('No se pudo leer la foto. Probá sacarla de nuevo con la cámara (no desde la galería).', true); }
 };
 let editD = [];
 function abrirEditD(){
