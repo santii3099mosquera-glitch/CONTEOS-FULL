@@ -206,6 +206,13 @@ label.g{cursor:pointer}
 button.dchip{cursor:pointer;background:#fff;border-color:var(--line)}
 button.dchip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
 .mdc textarea,.mdc input[type=text]{width:100%}
+.dbox .dt button.ded{margin-left:0;background:#fff;color:var(--ink);border:1.5px solid var(--line);padding:6px 10px}
+.dbox.vacio{border-style:dashed;text-align:center;color:var(--mute);font-size:14px}
+.dbox.vacio button{margin-top:8px;font:700 13px 'Barlow Condensed';letter-spacing:.5px;text-transform:uppercase;background:var(--ink);color:#fff;padding:8px 14px;border-radius:20px}
+.eitems{display:flex;flex-direction:column;gap:6px;max-height:42vh;overflow:auto}
+.eit{display:flex;align-items:center;gap:8px;background:#f6f5f1;border-radius:10px;padding:7px 10px;font-size:15px}
+.eit span{flex:1}.eit button{width:30px;height:30px;border-radius:50%;background:#fff;border:1px solid var(--line);font-size:16px;color:var(--bad)}
+.eadd{display:flex;gap:8px;margin-top:8px}.eadd input{flex:1}.eadd button{background:var(--ink);color:#fff;border-radius:10px;padding:0 14px;font:700 14px 'Barlow Condensed'}
 .dlbl{font:600 12px 'Barlow Condensed';letter-spacing:.6px;text-transform:uppercase;color:var(--ink2);margin:12px 0 6px}
 </style>
 </head>
@@ -240,6 +247,11 @@ button.dchip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
 <div class="dlbl">Observación (opcional)</div><textarea id="dObs" rows="2" placeholder="Ej.: faltan 2 de 125 gr"></textarea>
 <button class="btn" id="dSend" style="margin-top:14px">Enviar conteo diario</button><button class="btn2" id="dX">Cancelar</button></div></div>
 <input type="file" id="fileD" accept="image/*" capture="environment" hidden>
+<div class="md" id="mdE"><div class="mdc"><div class="mdh">✏️ Editar conteo diario</div><div class="mds" id="mdEs"></div>
+<div class="dlbl">Qué se cuenta todos los días</div><div class="eitems" id="eItems"></div>
+<div class="eadd"><input type="text" id="eNuevo" placeholder="Agregar, ej.: Panes y facturas" autocomplete="off"><button type="button" id="eAdd">＋</button></div>
+<div class="dlbl">PIN</div><input type="password" inputmode="numeric" maxlength="8" id="ePin" class="pinin" placeholder="••••" autocomplete="off">
+<button class="btn" id="eSave" style="margin-top:14px">Guardar cambios</button><button class="btn2" id="eX">Cancelar</button></div></div>
 
 
 <script>
@@ -427,6 +439,7 @@ function renderCargar(){
   $('#btnParte').onclick = () => { const v = vendedorActual(); if(!v) return toast('Escribí quién contó para armar el parte', true); abrirParte(t, v, [], 'Parte del turno', 'Lo que se hizo hoy y lo que queda pendiente'); };
   $('#chgT').onclick = () => { editT = true; render(); };
   const bd = $('#btnDiario'); if(bd) bd.onclick = abrirDiario;
+  const be = $('#btnEditD'); if(be) be.onclick = abrirEditD;
   $('#inQuien').oninput = e => { quien = e.target.value; e.target.classList.remove('inErr'); validar(); };
   const setSel = (k,t) => { if(SEL[k]===t) delete SEL[k]; else SEL[k]=t; const y=window.scrollY; renderCargar(); window.scrollTo(0,y); };
   document.querySelectorAll('.op').forEach(b => b.onclick = () => setSel(b.dataset.k, b.dataset.t));
@@ -511,9 +524,10 @@ let fotosD = [], selD = new Set();
 const diariosDe = t => ((S.diarios||{})[t] || []);
 const diariosHechos = (t, f) => { const s = new Set(); (S.dregs||[]).filter(x=>norm(x.tienda)===norm(t) && x.fecha===f).forEach(x=>x.items.forEach(i=>s.add(norm(i)))); return s; };
 function htmlDiarios(t){
-  const lista = diariosDe(t); if(!lista.length) return '';
+  const lista = diariosDe(t);
+  if(!lista.length) return `<div class="dbox vacio">📷 ${esc(t)} todavía no tiene conteos diarios configurados.<br><button id="btnEditD">✏️ Configurar conteo diario</button></div>`;
   const h = diariosHechos(t, S.hoy), n = lista.filter(i=>h.has(norm(i))).length;
-  return `<div class="dbox"><div class="dt"><b>📷 Conteos diarios de hoy</b><span>${n}/${lista.length}</span><button id="btnDiario">＋ Sumar conteo diario</button></div>
+  return `<div class="dbox"><div class="dt"><b>📷 Conteos diarios de hoy</b><span>${n}/${lista.length}</span><button id="btnDiario">＋ Sumar conteo diario</button><button class="ded" id="btnEditD" title="Editar qué se cuenta a diario">✏️</button></div>
     <div class="dchips">${lista.map(i=>`<span class="dchip ${h.has(norm(i))?'ok':''}">${h.has(norm(i))?'✓ ':''}${esc(i)}</span>`).join('')}</div></div>`;
 }
 function abrirDiario(){
@@ -541,6 +555,41 @@ function pintarFotosD(){
 $('#fileD').onchange = async e => {
   const f = e.target.files[0]; e.target.value=''; if(!f) return;
   try{ fotosD.push(await comprimir(f)); pintarFotosD(); }catch(_){ toast('No se pudo leer la foto', true); }
+};
+let editD = [];
+function abrirEditD(){
+  const t = tiendaSel(); editD = diariosDe(t).slice();
+  $('#mdEs').textContent = t + ' · agregá o sacá ítems. Se aplica desde ahora.';
+  $('#ePin').value=''; $('#eNuevo').value=''; pintarEditD(); $('#mdE').classList.add('on');
+}
+function pintarEditD(){
+  $('#eItems').innerHTML = editD.length ? editD.map((x,i)=>`<div class="eit"><span>${esc(x)}</span><button type="button" data-i="${i}" aria-label="Quitar">×</button></div>`).join('') : '<div class="gm" style="padding:8px">Sin ítems: la tienda no tendrá conteo diario.</div>';
+  $('#eItems').querySelectorAll('button').forEach(b=>b.onclick=()=>{ editD.splice(+b.dataset.i,1); pintarEditD(); });
+}
+function agregarEditD(){
+  const v = $('#eNuevo').value.replace(/,/g,' ').replace(/\s+/g,' ').trim();
+  if(!v) return; if(editD.some(x=>norm(x)===norm(v))) return toast('Ya está en la lista', true);
+  editD.push(v); $('#eNuevo').value=''; pintarEditD(); $('#eNuevo').focus();
+}
+$('#eAdd').onclick = agregarEditD;
+$('#eNuevo').onkeydown = e => { if(e.key==='Enter'){ e.preventDefault(); agregarEditD(); } };
+$('#eX').onclick = () => $('#mdE').classList.remove('on');
+$('#mdE').onclick = e => { if(e.target.id==='mdE') $('#mdE').classList.remove('on'); };
+$('#eSave').onclick = async () => {
+  if($('#eNuevo').value.trim()) agregarEditD();
+  const t = tiendaSel(), pin = $('#ePin').value;
+  if(pin !== PIN_TIENDA){ $('#ePin').value=''; $('#ePin').focus(); return toast('PIN incorrecto', true); }
+  showLoad(true,'Guardando…');
+  try{
+    if(DEMO){ await new Promise(r=>setTimeout(r,300)); }
+    else{
+      const r = await fetch(SCRIPT_URL,{method:'POST',body:JSON.stringify({action:'diariosCfg',tienda:t,items:editD,pin})});
+      const j = await r.json(); if(!j.ok) throw new Error(j.error); editD = j.items;
+    }
+    S.diarios = S.diarios || {}; S.diarios[t] = editD.slice();
+    $('#mdE').classList.remove('on'); render(); toast('✔ Conteo diario actualizado');
+  }catch(e){ toast('No se pudo guardar: '+e.message, true); }
+  showLoad(false);
 };
 $('#dX').onclick = () => $('#mdD').classList.remove('on');
 $('#mdD').onclick = e => { if(e.target.id==='mdD') $('#mdD').classList.remove('on'); };
