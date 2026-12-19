@@ -270,6 +270,8 @@ const TIPOS = [['Contado','✓ Contado','c'],['Sin stock','Sin mercadería','s']
 const tcls = t => (TIPOS.find(x=>x[0]===t)||[])[2]||'';
 function regTxt(r){ return r.tipo==='Sin stock' ? '<span class="tipo" style="color:var(--warn)">Sin mercadería</span> · ' : r.tipo==='No corresponde' ? '<span class="tipo" style="color:var(--pend)">No corresponde</span> · ' : ''; }
 const LS = { get(k){try{return localStorage.getItem(k)}catch(_){return null}}, set(k,v){try{localStorage.setItem(k,v)}catch(_){}} };
+// link con ?tienda=X: fija la tienda la primera vez (si el equipo no tenía una)
+(()=>{ const pt=new URLSearchParams(location.search).get('tienda'); if(pt && !LS.get('cf_tienda')) LS.set('cf_tienda', pt); })();
 
 const DIAS = ['domingo','lunes','martes','miercoles','jueves','viernes','sabado'];
 const DCORTO = ['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'];
