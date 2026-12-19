@@ -213,6 +213,7 @@ button.dchip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
 .eit{display:flex;align-items:center;gap:8px;background:#f6f5f1;border-radius:10px;padding:7px 10px;font-size:15px}
 .eit span{flex:1}.eit button{width:30px;height:30px;border-radius:50%;background:#fff;border:1px solid var(--line);font-size:16px;color:var(--bad)}
 .eadd{display:flex;gap:8px;margin-top:8px}.eadd input{flex:1}.eadd button{background:var(--ink);color:#fff;border-radius:10px;padding:0 14px;font:700 14px 'Barlow Condensed'}
+#dChipsHoy .dchip{cursor:pointer}#dChipsHoy .dchip:active{transform:scale(.96)}
 .dlbl{font:600 12px 'Barlow Condensed';letter-spacing:.6px;text-transform:uppercase;color:var(--ink2);margin:12px 0 6px}
 </style>
 </head>
@@ -440,7 +441,8 @@ function renderCargar(){
 
   $('#btnParte').onclick = () => { const v = vendedorActual(); if(!v) return toast('Escribí quién contó para armar el parte', true); abrirParte(t, v, [], 'Parte del turno', 'Lo que se hizo hoy y lo que queda pendiente'); };
   $('#chgT').onclick = () => { editT = true; render(); };
-  const bd = $('#btnDiario'); if(bd) bd.onclick = abrirDiario;
+  const bd = $('#btnDiario'); if(bd) bd.onclick = () => abrirDiario();
+  document.querySelectorAll('#dChipsHoy .dchip').forEach(c => c.onclick = () => abrirDiario(c.dataset.i));
   const be = $('#btnEditD'); if(be) be.onclick = abrirEditD;
   $('#inQuien').oninput = e => { quien = e.target.value; e.target.classList.remove('inErr'); validar(); };
   const setSel = (k,t) => { if(SEL[k]===t) delete SEL[k]; else SEL[k]=t; const y=window.scrollY; renderCargar(); window.scrollTo(0,y); };
@@ -545,11 +547,11 @@ function htmlDiarios(t){
   if(!lista.length) return `<div class="dbox vacio">📷 ${esc(t)} todavía no tiene conteos diarios configurados.<br><button id="btnEditD">✏️ Configurar conteo diario</button></div>`;
   const h = diariosHechos(t, S.hoy), n = lista.filter(i=>h.has(norm(i))).length;
   return `<div class="dbox"><div class="dt"><b>📷 Conteos diarios de hoy</b><span>${n}/${lista.length}</span><button id="btnDiario">＋ Sumar conteo diario</button><button class="ded" id="btnEditD" title="Editar qué se cuenta a diario">✏️</button></div>
-    <div class="dchips">${lista.map(i=>`<span class="dchip ${h.has(norm(i))?'ok':''}">${h.has(norm(i))?'✓ ':''}${esc(i)}</span>`).join('')}</div></div>`;
+    <div class="dchips" id="dChipsHoy">${lista.map(i=>`<button type="button" class="dchip ${h.has(norm(i))?'ok':''}" data-i="${esc(i)}">${h.has(norm(i))?'✓ ':''}${esc(i)}</button>`).join('')}</div></div>`;
 }
-function abrirDiario(){
+function abrirDiario(item){
   const t = tiendaSel(), lista = diariosDe(t), h = diariosHechos(t, S.hoy);
-  selD = new Set(lista.filter(i=>!h.has(norm(i))));
+  selD = typeof item==='string' && lista.includes(item) ? new Set([item]) : new Set(lista.filter(i=>!h.has(norm(i))));
   fotosD = [];
   $('#mdDs').textContent = t + ' · ' + ddmm(S.hoy) + ' · tocá lo que contaste y sacale foto';
   $('#dQuien').value = vendedorActual() || '';
