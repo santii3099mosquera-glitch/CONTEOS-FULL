@@ -243,13 +243,14 @@ button.dchip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
 <input type="file" id="fileIn" accept="image/*" capture="environment" hidden>
 <div class="md" id="mdD"><div class="mdc"><div class="mdh">Sumar conteo diario</div><div class="mds" id="mdDs"></div>
 <div class="dlbl">¿Qué contaste?</div><div class="dchips" id="dSel"></div>
+<div class="eadd"><input type="text" id="dOtro" list="dOtroL" placeholder="Agregar otro grupo o producto…" autocomplete="off"><button type="button" id="dOtroAdd">＋</button></div><datalist id="dOtroL"></datalist>
 <div class="dlbl">¿Quién contó?</div><input type="text" id="dQuien" placeholder="Nombre y apellido" autocomplete="off">
 <div class="dlbl">Fotos del conteo</div><div class="photos" id="dPhotos"></div>
 <div class="dlbl">Observación (opcional)</div><textarea id="dObs" rows="2" placeholder="Ej.: faltan 2 de 125 gr"></textarea>
 <button class="btn" id="dSend" style="margin-top:14px">Enviar conteo diario</button><button class="btn2" id="dX">Cancelar</button></div></div>
 <input type="file" id="fileD" accept="image/*" capture="environment" hidden>
-<div class="md" id="mdE"><div class="mdc"><div class="mdh">✏️ Editar conteo diario</div><div class="mds" id="mdEs"></div>
-<div class="dlbl">Qué se cuenta todos los días</div><div class="eitems" id="eItems"></div>
+<div class="md" id="mdE"><div class="mdc"><div class="mdh">✏️ Lista sugerida de conteo diario</div><div class="mds" id="mdEs"></div>
+<div class="dlbl">Ítems que aparecen para tocar (igual pueden agregar otros al cargar)</div><div class="eitems" id="eItems"></div>
 <div class="eadd"><input type="text" id="eNuevo" placeholder="Agregar, ej.: Panes y facturas" autocomplete="off"><button type="button" id="eAdd">＋</button></div>
 <div class="dlbl">PIN</div><input type="password" inputmode="numeric" maxlength="8" id="ePin" class="pinin" placeholder="••••" autocomplete="off">
 <button class="btn" id="eSave" style="margin-top:14px">Guardar cambios</button><button class="btn2" id="eX">Cancelar</button></div></div>
@@ -442,7 +443,7 @@ function renderCargar(){
   $('#btnParte').onclick = () => { const v = vendedorActual(); if(!v) return toast('Escribí quién contó para armar el parte', true); abrirParte(t, v, [], 'Parte del turno', 'Lo que se hizo hoy y lo que queda pendiente'); };
   $('#chgT').onclick = () => { editT = true; render(); };
   const bd = $('#btnDiario'); if(bd) bd.onclick = () => abrirDiario();
-  document.querySelectorAll('#dChipsHoy .dchip').forEach(c => c.onclick = () => abrirDiario(c.dataset.i));
+  document.querySelectorAll('#dChipsHoy button.dchip').forEach(c => c.onclick = () => abrirDiario(c.dataset.i));
   const be = $('#btnEditD'); if(be) be.onclick = abrirEditD;
   $('#inQuien').oninput = e => { quien = e.target.value; e.target.classList.remove('inErr'); validar(); };
   const setSel = (k,t) => { if(SEL[k]===t) delete SEL[k]; else SEL[k]=t; const y=window.scrollY; renderCargar(); window.scrollTo(0,y); };
@@ -543,24 +544,39 @@ let fotosD = [], selD = new Set();
 const diariosDe = t => ((S.diarios||{})[t] || []);
 const diariosHechos = (t, f) => { const s = new Set(); (S.dregs||[]).filter(x=>norm(x.tienda)===norm(t) && x.fecha===f).forEach(x=>x.items.forEach(i=>s.add(norm(i)))); return s; };
 function htmlDiarios(t){
-  const lista = diariosDe(t);
-  if(!lista.length) return `<div class="dbox vacio">📷 ${esc(t)} todavía no tiene conteos diarios configurados.<br><button id="btnEditD">✏️ Configurar conteo diario</button></div>`;
-  const h = diariosHechos(t, S.hoy), n = lista.filter(i=>h.has(norm(i))).length;
-  return `<div class="dbox"><div class="dt"><b>📷 Conteos diarios de hoy</b><span>${n}/${lista.length}</span><button id="btnDiario">＋ Sumar conteo diario</button><button class="ded" id="btnEditD" title="Editar qué se cuenta a diario">✏️</button></div>
-    <div class="dchips" id="dChipsHoy">${lista.map(i=>`<button type="button" class="dchip ${h.has(norm(i))?'ok':''}" data-i="${esc(i)}">${h.has(norm(i))?'✓ ':''}${esc(i)}</button>`).join('')}</div></div>`;
+  const lista = diariosDe(t), h = diariosHechos(t, S.hoy);
+  const extras = []; (S.dregs||[]).filter(r=>r.tienda===t && r.fecha===S.hoy).forEach(r=>(r.items||[]).forEach(i=>{ if(!lista.some(x=>norm(x)===norm(i)) && !extras.some(x=>norm(x)===norm(i))) extras.push(i); }));
+  const n = lista.filter(i=>h.has(norm(i))).length;
+  const chips = lista.map(i=>`<button type="button" class="dchip ${h.has(norm(i))?'ok':''}" data-i="${esc(i)}">${h.has(norm(i))?'✓ ':''}${esc(i)}</button>`).join('') + extras.map(i=>`<span class="dchip ok">✓ ${esc(i)}</span>`).join('');
+  return `<div class="dbox"><div class="dt"><b>📷 Conteos diarios de hoy</b><span>${lista.length?n+'/'+lista.length:(extras.length?extras.length+' contados':'')}</span><button id="btnDiario">＋ Sumar conteo diario</button><button class="ded" id="btnEditD" title="Editar la lista sugerida">✏️</button></div>
+    <div class="dchips" id="dChipsHoy">${chips || '<span class="gm">Tocá “Sumar conteo diario” y elegí o escribí qué contaste.</span>'}</div></div>`;
 }
+let extrasD = [];
 function abrirDiario(item){
-  const t = tiendaSel(), lista = diariosDe(t), h = diariosHechos(t, S.hoy);
-  selD = typeof item==='string' && lista.includes(item) ? new Set([item]) : new Set(lista.filter(i=>!h.has(norm(i))));
+  const t = tiendaSel();
+  extrasD = [];
+  selD = typeof item==='string' ? new Set([item]) : new Set();
+  $('#dOtro').value='';
+  const gs = [...new Set((S.crono||[]).map(c=>cap1(c.grupo)))].sort((a,b)=>a.localeCompare(b));
+  $('#dOtroL').innerHTML = gs.map(g=>`<option value="${esc(g)}">`).join('');
   fotosD = [];
-  $('#mdDs').textContent = t + ' · ' + ddmm(S.hoy) + ' · tocá lo que contaste y sacale foto';
+  $('#mdDs').textContent = t + ' · ' + ddmm(S.hoy) + ' · tocá lo que contaste o agregá otro, y sacale foto';
   $('#dQuien').value = vendedorActual() || '';
   $('#dObs').value = '';
   pintarSelD(); pintarFotosD();
   $('#mdD').classList.add('on');
 }
+function cap1(x){ x=String(x||'').toLowerCase(); return x.charAt(0).toUpperCase()+x.slice(1); }
+function agregarOtroD(){
+  const v = $('#dOtro').value.replace(/,/g,' ').replace(/\s+/g,' ').trim().slice(0,60); if(!v) return;
+  const todos = diariosDe(tiendaSel()).concat(extrasD), ya = todos.find(x=>norm(x)===norm(v));
+  if(ya) selD.add(ya); else { extrasD.push(v); selD.add(v); }
+  $('#dOtro').value=''; pintarSelD();
+}
+$('#dOtroAdd').onclick = agregarOtroD;
+$('#dOtro').onkeydown = e => { if(e.key==='Enter'){ e.preventDefault(); agregarOtroD(); } };
 function pintarSelD(){
-  const lista = diariosDe(tiendaSel());
+  const lista = diariosDe(tiendaSel()).concat(extrasD);
   $('#dSel').innerHTML = lista.map(i=>`<button type="button" class="dchip ${selD.has(i)?'on':''}" data-i="${esc(i)}">${esc(i)}</button>`).join('');
   $('#dSel').querySelectorAll('button').forEach(b=>b.onclick=()=>{ const i=b.dataset.i; selD.has(i)?selD.delete(i):selD.add(i); pintarSelD(); });
 }
@@ -613,6 +629,7 @@ $('#eSave').onclick = async () => {
 $('#dX').onclick = () => $('#mdD').classList.remove('on');
 $('#mdD').onclick = e => { if(e.target.id==='mdD') $('#mdD').classList.remove('on'); };
 $('#dSend').onclick = async () => {
+  if($('#dOtro').value.trim()) agregarOtroD();
   const t = tiendaSel(), q = $('#dQuien').value.trim(), items = [...selD];
   if(!items.length) return toast('Tocá qué contaste', true);
   if(!q){ $('#dQuien').focus(); return toast('Escribí quién contó', true); }
